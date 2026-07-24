@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, Alert } from "react-native";
+import { View, Text, TextInput, Pressable, StyleSheet, Alert, KeyboardAvoidingView, ScrollView, Platform } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/navigation/RootNavigator";
 import { api } from "@/api/client";
@@ -30,33 +30,36 @@ export default function VerifyOtpScreen({ route }: Props) {
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Enter the code we sent to</Text>
-      <Text style={styles.phone}>{phoneE164}</Text>
-      <Text style={styles.hint}>
-        (In this local dev build, the code is logged in the backend server's console —
-        SMS delivery isn't wired up yet.)
-      </Text>
+    <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <Text style={styles.title}>Enter the code we sent to</Text>
+        <Text style={styles.phone}>{phoneE164}</Text>
+        <Text style={styles.hint}>
+          (In this local dev build, the code is logged in the backend server's console —
+          SMS delivery isn't wired up yet.)
+        </Text>
 
-      <TextInput
-        style={styles.input}
-        placeholder="123456"
-        placeholderTextColor="#8a8598"
-        value={code}
-        onChangeText={setCode}
-        keyboardType="number-pad"
-        maxLength={6}
-      />
+        <TextInput
+          style={styles.input}
+          placeholder="123456"
+          placeholderTextColor="#8a8598"
+          value={code}
+          onChangeText={setCode}
+          keyboardType="number-pad"
+          maxLength={6}
+        />
 
-      <Pressable style={styles.button} onPress={onSubmit} disabled={submitting}>
-        <Text style={styles.buttonText}>{submitting ? "Verifying…" : "Verify"}</Text>
-      </Pressable>
-    </View>
+        <Pressable style={styles.button} onPress={onSubmit} disabled={submitting}>
+          <Text style={styles.buttonText}>{submitting ? "Verifying…" : "Verify"}</Text>
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#151220", padding: 24, justifyContent: "center", gap: 12 },
+  flex: { flex: 1, backgroundColor: "#151220" },
+  container: { flexGrow: 1, padding: 24, justifyContent: "center", gap: 12 },
   title: { color: "#fff", fontSize: 18, fontWeight: "600" },
   phone: { color: "#fff", fontSize: 20, fontWeight: "700", marginBottom: 4 },
   hint: { color: "#a39cb5", fontSize: 13, marginBottom: 16 },
