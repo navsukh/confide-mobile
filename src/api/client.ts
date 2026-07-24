@@ -20,6 +20,9 @@ async function request<T>(
   options: RequestInit & { token?: string } = {},
 ): Promise<T> {
   const { token, headers, ...rest } = options;
+  console.log("PATH:", path);
+console.log("TOKEN:", token);
+console.log("AUTH:", token ? `Bearer ${token}` : "NO TOKEN");
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...rest,
     headers: {
@@ -138,4 +141,50 @@ export const api = {
       token,
       body: JSON.stringify({ tier }),
     }),
+
+  getSubscriptionStatus: (token: string) =>
+    request<{
+      active: boolean;
+      tier: "SILVER" | "GOLD" | "DIAMOND" | "PLATINUM" | null;
+      renewsAt: string | null;
+      trialAvailable: boolean;
+    }>("/subscription/status", { token }),
+
+  startTrial: (token: string, role: MatchRole) =>
+    request<{ matchRequestId: string; expiresAt: string }>("/trial/start", {
+      method: "POST",
+      token,
+      body: JSON.stringify({ role }),
+    }),
+
+  createJournalEntry: (token: string, data: { content: string; mood?: string }) =>
+    request<{ entry: JournalEntry }>("/journal", { method: "POST", token, body: JSON.stringify(data) }),
+
+  getJournalEntries: (token: string) => request<{ entries: JournalEntry[] }>("/journal", { token }),
+
+  updateJournalEntry: (token: string, id: string, data: { content?: string; mood?: string }) =>
+    request<{ entry: JournalEntry }>(`/journal/${id}`, { method: "PATCH", token, body: JSON.stringify(data) }),
+
+  deleteJournalEntry: (token: string, id: string) =>
+    request<void>(`/journal/${id}`, { method: "DELETE", token }),
+
+  createMoodEntry: (token: string, data: { score: number; note?: string }) =>
+    request<{ entry: MoodEntry }>("/mood", { method: "POST", token, body: JSON.stringify(data) }),
+
+  getMoodEntries: (token: string) => request<{ entries: MoodEntry[] }>("/mood", { token }),
 };
+
+export interface JournalEntry {
+  id: string;
+  content: string;
+  mood: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MoodEntry {
+  id: string;
+  score: number;
+  note: string | null;
+  createdAt: string;
+}

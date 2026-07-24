@@ -8,11 +8,25 @@ import { useAuth } from "@/context/AuthContext";
 type Props = NativeStackScreenProps<RootStackParamList, "RateConversation">;
 
 export default function RateConversationScreen({ route, navigation }: Props) {
-  const { conversationId } = route.params;
+  const { conversationId, isTrial } = route.params;
   const { token } = useAuth();
   const [score, setScore] = useState<number | null>(null);
   const [comment, setComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
+
+  // A trial conversation ended manually (not just auto-expired) still leads
+  // to the locked-features/subscribe screen, per the product decision —
+  // "on ending their free trial automatically or of their own [choosing],
+  // they can see other features but aren't able to access them." A regular
+  // (non-trial) conversation returns to Home, not RoleTopic — RoleTopic is
+  // a sub-screen reached via Home's "Talk" tile now, not a landing point.
+  const onDone = () => {
+    if (isTrial) {
+      navigation.reset({ index: 0, routes: [{ name: "TrialEnded" }] });
+    } else {
+      navigation.reset({ index: 0, routes: [{ name: "Home" }] });
+    }
+  };
 
   const onSubmit = async () => {
     if (!token || !score) return;
@@ -21,12 +35,12 @@ export default function RateConversationScreen({ route, navigation }: Props) {
       await api.rate(token, { conversationId, score, comment: comment || undefined });
     } finally {
       setSubmitting(false);
-      navigation.reset({ index: 0, routes: [{ name: "RoleTopic" }] });
+      onDone();
     }
   };
 
   const onSkip = () => {
-    navigation.reset({ index: 0, routes: [{ name: "RoleTopic" }] });
+    onDone();
   };
 
   return (

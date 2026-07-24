@@ -1,9 +1,10 @@
 import React, { useState } from "react";
-import { View, Text, TextInput, Pressable, StyleSheet, Alert } from "react-native";
+import { View, Text, Pressable, StyleSheet, Alert } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "@/navigation/RootNavigator";
 import { api, type Gender, type MatchRole } from "@/api/client";
 import { useAuth } from "@/context/AuthContext";
+import TopicPickerModal, { type Topic } from "@/components/TopicPickerModal";
 
 type Props = NativeStackScreenProps<RootStackParamList, "RoleTopic">;
 
@@ -12,13 +13,14 @@ const GENDERS: Gender[] = ["UNSPECIFIED", "MALE", "FEMALE", "NON_BINARY"];
 export default function RoleTopicScreen({ navigation }: Props) {
   const { token } = useAuth();
   const [role, setRole] = useState<MatchRole>("SPEAKER");
-  const [topicTag, setTopicTag] = useState("");
+  const [topic, setTopic] = useState<Topic | null>(null);
+  const [pickerVisible, setPickerVisible] = useState(false);
   const [genderPref, setGenderPref] = useState<Gender>("UNSPECIFIED");
   const [submitting, setSubmitting] = useState(false);
 
   const onFindMatch = async () => {
     if (!token) return;
-    if (!topicTag.trim()) {
+    if (!topic) {
       Alert.alert("Pick a topic", "What do you want to talk about?");
       return;
     }
@@ -26,7 +28,7 @@ export default function RoleTopicScreen({ navigation }: Props) {
     try {
       const result = await api.createMatchRequest(token, {
         role,
-        topicTag: topicTag.trim(),
+        topicTag: topic.tag,
         genderPref: genderPref === "UNSPECIFIED" ? undefined : genderPref,
       });
 
@@ -38,8 +40,12 @@ export default function RoleTopicScreen({ navigation }: Props) {
       }
 
       navigation.navigate("Matching", { matchRequestId: result.matchRequestId });
-    } catch {
-      Alert.alert("Couldn't start matching", "Please try again in a moment.");
+    } catch (err: any) {
+      if (err?.status === 402) {
+        Alert.alert("Subscription required", "Your subscription isn't active. Head to Billing to subscribe.");
+      } else {
+        Alert.alert("Couldn't start matching", "Please try again in a moment.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -63,13 +69,16 @@ export default function RoleTopicScreen({ navigation }: Props) {
         ))}
       </View>
 
-      <TextInput
-        style={styles.input}
-        placeholder="Topic (e.g. work-stress, breakup, loneliness)"
-        placeholderTextColor="#8a8598"
-        value={topicTag}
-        onChangeText={setTopicTag}
-        autoCapitalize="none"
+      <Pressable style={styles.topicButton} onPress={() => setPickerVisible(true)}>
+        <Text style={topic ? styles.topicButtonTextSelected : styles.topicButtonTextPlaceholder}>
+          {topic ? topic.label : "Choose a topic"}
+        </Text>
+      </Pressable>
+      <TopicPickerModal
+        visible={pickerVisible}
+        selectedTag={topic?.tag ?? null}
+        onSelect={setTopic}
+        onClose={() => setPickerVisible(false)}
       />
 
       <Text style={styles.label}>Preferred listener/speaker gender (optional)</Text>
@@ -90,19 +99,6 @@ export default function RoleTopicScreen({ navigation }: Props) {
       <Pressable style={styles.button} onPress={onFindMatch} disabled={submitting}>
         <Text style={styles.buttonText}>{submitting ? "Starting…" : "Find a match"}</Text>
       </Pressable>
-
-      <View style={styles.secondaryRow}>
-        <Pressable onPress={() => navigation.navigate("ListenerProfile")} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>Your stats</Text>
-        </Pressable>
-        <Pressable onPress={() => navigation.navigate("Billing")} style={styles.secondaryButton}>
-          <Text style={styles.secondaryButtonText}>Upgrade tier</Text>
-        </Pressable>
-      </View>
-
-      <Pressable onPress={() => navigation.navigate("Settings")} style={styles.signOut}>
-        <Text style={styles.signOutText}>Settings</Text>
-      </Pressable>
     </View>
   );
 }
@@ -121,14 +117,14 @@ const styles = StyleSheet.create({
   roleButtonActive: { backgroundColor: "#7c5cff" },
   roleButtonText: { color: "#a39cb5", fontWeight: "600" },
   roleButtonTextActive: { color: "#fff" },
-  input: {
+  topicButton: {
     backgroundColor: "#221e33",
-    color: "#fff",
     borderRadius: 10,
     paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
+    paddingVertical: 14,
   },
+  topicButtonTextPlaceholder: { color: "#8a8598", fontSize: 16 },
+  topicButtonTextSelected: { color: "#fff", fontSize: 16 },
   label: { color: "#a39cb5", fontSize: 13, marginTop: 4 },
   genderRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   genderChip: {
@@ -148,9 +144,4 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   buttonText: { color: "#fff", fontWeight: "600", fontSize: 16 },
-  signOut: { alignItems: "center", marginTop: 20 },
-  signOutText: { color: "#6b6580", fontSize: 13 },
-  secondaryRow: { flexDirection: "row", gap: 10, marginTop: 12 },
-  secondaryButton: { flex: 1, alignItems: "center", paddingVertical: 10, backgroundColor: "#1c1830", borderRadius: 10 },
-  secondaryButtonText: { color: "#a39cb5", fontSize: 13, fontWeight: "600" },
 });

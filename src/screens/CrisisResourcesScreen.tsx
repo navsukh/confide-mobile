@@ -5,10 +5,17 @@ import type { RootStackParamList } from "@/navigation/RootNavigator";
 
 type Props = NativeStackScreenProps<RootStackParamList, "CrisisResources">;
 
-// Reached either from RoleTopicScreen (crisis topic chosen up front) or from
-// ChatScreen (crisis content flagged mid-conversation). Either way, this is
-// meant to be supportive, not a dead end — the person can always go back to
-// the app afterward (see Section 9.1: don't freeze people out).
+// Reached either from RoleTopicScreen (crisis topic chosen up front), from
+// TrialRoleSelectScreen's matching flow, or from ChatScreen (crisis content
+// flagged mid-conversation — including during a free trial). Either way,
+// this is meant to be supportive, not a dead end — the person can always go
+// back to the app afterward (see Section 9.1: don't freeze people out).
+//
+// Navigates back to Welcome rather than straight to RoleTopic: RoleTopic
+// now sits behind the subscription gate, and a trial user hitting this
+// screen mid-trial doesn't have a subscription yet. Welcome re-checks
+// status itself and forwards to Home if one exists, so this is correct for
+// both subscribed and not-yet-subscribed people.
 export default function CrisisResourcesScreen({ route, navigation }: Props) {
   const { resources } = route.params;
 
@@ -37,7 +44,7 @@ export default function CrisisResourcesScreen({ route, navigation }: Props) {
         </View>
       ))}
 
-      <Pressable style={styles.button} onPress={() => navigation.navigate("RoleTopic")}>
+      <Pressable style={styles.button} onPress={() => navigation.navigate("Welcome")}>
         <Text style={styles.buttonText}>Back to Confide</Text>
       </Pressable>
     </View>

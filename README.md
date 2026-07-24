@@ -64,6 +64,39 @@ swap in your machine's LAN IP, or better, wire up an env-based config
   object genuinely has `.granted`, this is a type-resolution gap, not a
   logic bug.
 
+## Notes on the newest additions (paywall, trial, wellness features)
+
+- **Navigation restructure**: `Welcome` is now the landing screen right
+  after OTP verification (not `RoleTopic`/`Home`). It checks
+  `GET /subscription/status` on every focus (not just mount — a screen
+  further down the stack getting popped back into view via `goBack()`
+  doesn't remount, so a plain `useEffect` would show stale state) and
+  forwards to `Home` if a subscription is active, or offers the trial/
+  subscribe choice if not.
+- **Topic selection is now a picker** (`components/TopicPickerModal.tsx`),
+  not free text — includes a clearly-labeled crisis option that still maps
+  to the exact tag the backend's hard crisis-exclusion checks for.
+- **Trial flow**: `TrialRoleSelectScreen` (Speak/Listen only, no topic) →
+  `MatchingScreen` (unchanged, works for trial and real requests alike) →
+  `ChatScreen` (now shows a live countdown banner, driven by a `trial_info`
+  WebSocket event). Ending a trial — automatically or manually — routes to
+  `TrialEndedScreen`, which previews locked features and offers Subscribe.
+- **BillingScreen** now re-checks subscription status when the app returns
+  to the foreground after the Stripe Checkout browser tab, with a few
+  retries (the webhook can lag slightly) and a manual "I've already
+  subscribed" fallback button — since there's no in-app way to know a
+  browser-based checkout completed otherwise.
+- **Meditation** (`MeditationScreen.tsx`): timer + calming visual only —
+  **no real audio is bundled**. I can't source or verify licensing for
+  meditation audio. To add real sound: install `expo-av` or `expo-audio`,
+  add royalty-free tracks under `assets/meditation/`, and wire playback to
+  the existing timer state.
+- **Journal** and **Mood tracker**: full CRUD against the new backend
+  routes, gated behind the subscription check server-side (a 402 here
+  would mean the paywall gate let someone through it shouldn't have).
+- **Breathing**: pure client-side animation (box breathing, 4-4-4-4), no
+  backend or audio dependency at all.
+
 ## Explicitly not built here
 
 - Group chat, dark/light theming beyond the one palette used here

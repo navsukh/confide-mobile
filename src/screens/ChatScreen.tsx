@@ -16,10 +16,19 @@ interface ChatMessage {
 }
 
 type ServerEvent =
-  | { type: "matched"; conversationId: string }
+  | { type: "matched"; conversationId: string; isTrial?: boolean; trialEndsAt?: string | null }
   | { type: "message"; messageId: string; senderId: string; content: string; sentAt: string }
   | { type: "blocked"; reason: string; appealHint: string }
-  | { type: "crisis_resources"; resources: CrisisResource[] };
+  | { type: "crisis_resources"; resources: CrisisResource[] }
+  | { type: "trial_info"; trialEndsAt: string }
+  | { type: "conversation_ended"; reason: "manual" | "trial_expired" };
+
+function formatCountdown(msRemaining: number): string {
+  const totalSeconds = Math.max(0, Math.floor(msRemaining / 1000));
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
 
 export default function ChatScreen({ route, navigation }: Props) {
   const { conversationId } = route.params;
@@ -27,8 +36,25 @@ export default function ChatScreen({ route, navigation }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState("");
   const [connected, setConnected] = useState(false);
+  const [trialEndsAt, setTrialEndsAt] = useState<Date | null>(null);
+  const [countdownLabel, setCountdownLabel] = useState<string | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const myUserIdRef = useRef<string | null>(null);
+  const isTrialRef = useRef(false);
+
+  // Client-side ticking display only — the actual 10-minute cap is enforced
+  // server-side (see the backend's routes/chat.ts trial timer), so there's
+  // nothing to "cheat" by messing with this.
+  useEffect(() => {
+    if (!trialEndsAt) {
+      setCountdownLabel(null);
+      return;
+    }
+    const tick = () => setCountdownLabel(formatCountdown(trialEndsAt.getTime() - Date.now()));
+    tick();
+    const interval = setInterval(tick, 1000);
+    return () => clearInterval(interval);
+  }, [trialEndsAt]);
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -78,6 +104,15 @@ export default function ChatScreen({ route, navigation }: Props) {
         // Section 9.1: surface resources without ending the conversation or
         // treating the sender as if they've done something wrong.
         navigation.navigate("CrisisResources", { resources: data.resources });
+      } else if (data.type === "trial_info") {
+        isTrialRef.current = true;
+        setTrialEndsAt(new Date(data.trialEndsAt));
+      } else if (data.type === "conversation_ended") {
+        if (data.reason === "trial_expired") {
+          navigation.replace("TrialEnded");
+        } else {
+          navigation.replace("RateConversation", { conversationId, isTrial: isTrialRef.current });
+        }
       }
     };
 
@@ -92,11 +127,25 @@ export default function ChatScreen({ route, navigation }: Props) {
 
   const onOpenMenu = () => {
     Alert.alert("Conversation options", undefined, [
-      { text: "End & rate", onPress: () => navigation.replace("RateConversation", { conversationId }) },
+      { text: "End & rate", onPress: onEndConversation },
       { text: "Report", onPress: onReport },
       { text: "Block", onPress: onBlock, style: "destructive" },
       { text: "Cancel", style: "cancel" },
     ]);
+  };
+
+  const onEndConversation = () => {
+    // Tell the server so the other party's socket also gets a
+    // conversation_ended event and closes cleanly — navigating away locally
+    // without this would leave the other person's chat open with no idea
+    // the conversation is over.
+    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({ type: "end" }));
+    }
+    // The server's conversation_ended broadcast (handled above) will
+    // navigate us onward — but navigate immediately too in case the socket
+    // is already gone, so the button never feels unresponsive.
+    navigation.replace("RateConversation", { conversationId, isTrial: isTrialRef.current });
   };
 
   const onReport = () => {
@@ -125,12 +174,21 @@ export default function ChatScreen({ route, navigation }: Props) {
     const otherUserId = messages.find((m) => !m.mine)?.senderId;
     if (!otherUserId) return;
     await api.block(token, otherUserId).catch(() => {});
-    navigation.replace("RoleTopic");
+    if (isTrialRef.current) {
+      navigation.reset({ index: 0, routes: [{ name: "TrialEnded" }] });
+    } else {
+      navigation.reset({ index: 0, routes: [{ name: "Home" }] });
+    }
   };
 
   return (
     <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       {!connected && <Text style={styles.connecting}>Connecting…</Text>}
+      {countdownLabel && (
+        <View style={styles.trialBanner}>
+          <Text style={styles.trialBannerText}>Free trial · {countdownLabel} remaining</Text>
+        </View>
+      )}
       <FlatList
         data={messages}
         keyExtractor={(m) => m.id}
@@ -161,6 +219,8 @@ export default function ChatScreen({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#151220" },
   connecting: { color: "#a39cb5", textAlign: "center", padding: 6, fontSize: 12 },
+  trialBanner: { backgroundColor: "#2e2647", paddingVertical: 8, alignItems: "center" },
+  trialBannerText: { color: "#c9b8ff", fontSize: 12, fontWeight: "600" },
   messageList: { padding: 16, gap: 8 },
   bubble: { maxWidth: "78%", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 },
   bubbleMine: { backgroundColor: "#7c5cff", alignSelf: "flex-end" },
